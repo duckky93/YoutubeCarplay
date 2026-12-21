@@ -50,15 +50,19 @@ brew install xcodegen
 xcodegen && open YoutubeCarplay.xcodeproj
 ```
 
-1. Đổi `PRODUCT_BUNDLE_IDENTIFIER` và chọn Team trong Xcode.
+1. Mở `project.yml`, điền `DEVELOPMENT_TEAM` (Team ID, xem trong Xcode ▸ Settings ▸ Accounts),
+   rồi chạy lại `xcodegen`. Bundle ID mặc định là `duckky.lab.youtubecarplay`; nếu Xcode báo
+   "not available" thì đổi `PRODUCT_BUNDLE_IDENTIFIER` thành tên khác theo dạng `duckky.lab.xxx`.
 2. (Tuỳ chọn) Để dùng tìm kiếm, tạo API key **YouTube Data API v3** trên Google Cloud Console
    và gán vào build setting `YOUTUBE_API_KEY` trong `project.yml`. Không có key thì vẫn dán link được.
 3. **Test trên Simulator:** chạy app, rồi mở *I/O ▸ External Displays ▸ CarPlay* (hoặc dùng
    app *CarPlay Simulator* trong Additional Tools for Xcode). Simulator chấp nhận entitlement
    mà không cần Apple duyệt.
 4. **Chạy trên iPhone thật:** cần Apple cấp `com.apple.developer.carplay-video` cho team
-   (gửi yêu cầu ở https://developer.apple.com/contact/carplay/). Nếu chưa được cấp, provisioning
-   profile sẽ không ký được entitlement này.
+   (gửi yêu cầu ở https://developer.apple.com/contact/carplay/). Trong lúc chờ, entitlement chỉ
+   được gắn vào bản build Simulator (`CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]`), nên bản
+   cho iPhone vẫn ký và cài được, nhưng app **chưa hiện trên CarPlay**. Khi đã được cấp, bỏ phần
+   `[sdk=iphonesimulator*]` trong `project.yml` rồi chạy lại `xcodegen`.
 
 ## 4. Cách dùng trong xe
 
