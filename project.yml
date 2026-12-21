@@ -58,3 +58,5 @@ targets:
         # Once granted, set CODE_SIGN_ENTITLEMENTS for all SDKs (remove the [sdk=...] part).
         "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": YoutubeCarplay/Resources/YoutubeCarplay.entitlements
         TARGETED_DEVICE_FAMILY: "1"
+        # Single 1024px icon; Xcode generates every size, including the CarPlay home-screen icon.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

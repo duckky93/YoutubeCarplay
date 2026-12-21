@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2d35"/>
+      <stop offset="1" stop-color="#0d0e12"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="512" cy="430" r="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff2a2a" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ff2a2a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d9dbe0"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff3b30"/>
+      <stop offset="1" stop-color="#e00000"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+
+  <!-- road -->
+  <path d="M0 860 L1024 860 L1024 1024 L0 1024 Z" fill="#000" opacity="0.25"/>
+
+  <!-- car front: roof + windshield frame + body -->
+  <path d="M300 300 Q312 250 362 246 L662 246 Q712 250 724 300 L770 520
+           Q860 540 872 600 L880 760 Q880 800 840 800 L184 800 Q144 800 144 760 L152 600
+           Q164 540 254 520 Z" fill="url(#body)"/>
+  <!-- wheels -->
+  <rect x="196" y="780" width="120" height="90" rx="26" fill="#15161a"/>
+  <rect x="708" y="780" width="120" height="90" rx="26" fill="#15161a"/>
+  <!-- headlights -->
+  <rect x="190" y="610" width="150" height="56" rx="28" fill="#ffd60a"/>
+  <rect x="684" y="610" width="150" height="56" rx="28" fill="#ffd60a"/>
+  <!-- grille -->
+  <rect x="392" y="690" width="240" height="44" rx="22" fill="#2a2d35"/>
+
+  <!-- windshield = red play button -->
+  <rect x="318" y="282" width="388" height="236" rx="64" fill="url(#red)"/>
+  <path d="M470 340 L470 460 L574 400 Z" fill="#ffffff" stroke="#ffffff" stroke-width="18" stroke-linejoin="round"/>
+</svg>
