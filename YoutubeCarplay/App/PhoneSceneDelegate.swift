@@ -1,0 +1,42 @@
+import AVFoundation
+import SwiftUI
+import UIKit
+
+final class PhoneSceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: windowScene)
+        window.rootViewController = UIHostingController(rootView: ContentView())
+        window.makeKeyAndVisible()
+        self.window = window
+
+        DrivingMonitor.shared.start()
+
+        // Deep link on cold start: youtubecarplay://play?v=ID (or a shared youtube URL).
+        if let url = connectionOptions.urlContexts.first?.url { open(url) }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        if let url = URLContexts.first?.url { open(url) }
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        // YouTube's terms don't allow background play. Only keep playing while the video itself is
+        // being shown on an external AirPlay display (the car screen).
+        let player = PlayerController.shared
+        if player.isPlaying && !(player.isExternalPlayback || AVAudioSession.isAirPlayRouteActive) {
+            player.pause()
+        }
+    }
+
+    private func open(_ url: URL) {
+        let raw = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "v" })?.value ?? url.absoluteString
+        guard let id = Video.extractID(from: raw) else { return }
+        Task { @MainActor in
+            PlayerController.shared.play(Video(id: id, title: "YouTube", channel: ""))
+        }
+    }
+}
