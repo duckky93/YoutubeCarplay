@@ -6,40 +6,32 @@ struct ContentView: View {
     @ObservedObject private var player = PlayerController.shared
     @ObservedObject private var store = VideoStore.shared
     @ObservedObject private var driving = DrivingMonitor.shared
+    @ObservedObject private var home = HomeFeed.shared
+    @ObservedObject private var search = SearchModel.shared
 
-    private enum Tab: String, CaseIterable { case search = "Tìm kiếm", favorites = "Yêu thích", history = "Lịch sử" }
+    private enum Tab: String, CaseIterable { case home = "Trang chủ", favorites = "Yêu thích", history = "Lịch sử" }
 
-    @State private var tab: Tab = .search
-    @State private var query = ""
-    @State private var results: [Video] = []
-    @State private var isSearching = false
+    @State private var tab: Tab = .home
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack {
-                PlayerWebView(webView: player.webView)
-                if driving.isMoving {
-                    DrivingOverlay()
-                }
-            }
-            .aspectRatio(16 / 9, contentMode: .fit)
-            .background(Color.black)
-
-            controls
-            Divider()
-
+            playerSection
             VStack(spacing: 8) {
-                searchField
-                Picker("", selection: $tab) {
-                    ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                searchBar
+                if !(searchFocused && !search.suggestions.isEmpty) {
+                    Picker("", selection: $tab) {
+                        ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
 
-            list
+            content
         }
+        .onAppear { home.load() }
         .alert("Thông báo", isPresented: Binding(
             get: { player.lastError != nil },
             set: { if !$0 { player.lastError = nil } }
@@ -50,10 +42,31 @@ struct ContentView: View {
         }
     }
 
-    // MARK: Controls
+    // MARK: Player
+
+    /// A single PlayerWebView stays in the hierarchy at all times (moving the WKWebView between
+    /// views would interrupt playback); it is collapsed until something is playing.
+    private var playerSection: some View {
+        let hasVideo = player.currentVideo != nil
+        return VStack(spacing: 0) {
+            ZStack {
+                PlayerWebView(webView: player.webView)
+                if driving.isMoving { DrivingOverlay() }
+            }
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .frame(maxHeight: hasVideo ? .infinity : 0)
+            .clipped()
+            .background(Color.black)
+
+            if hasVideo {
+                controls
+                Divider()
+            }
+        }
+    }
 
     private var controls: some View {
-        HStack(spacing: 24) {
+        HStack(spacing: 20) {
             Button { player.playPrevious() } label: { Image(systemName: "backward.fill") }
             Button { player.togglePlayPause() } label: {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title2)
@@ -64,105 +77,201 @@ struct ContentView: View {
                 Button { store.toggleFavorite(video) } label: {
                     Image(systemName: store.isFavorite(video) ? "heart.fill" : "heart")
                 }
+                Text(video.title).font(.caption).lineLimit(1)
             }
 
-            Spacer()
+            Spacer(minLength: 0)
 
             if player.isExternalPlayback {
-                Label("Đang phát trên màn hình xe", systemImage: "car.fill")
-                    .font(.caption)
-                    .foregroundStyle(.green)
+                Image(systemName: "car.fill").foregroundStyle(.green)
             }
-            // Pick the car display (or any AirPlay video receiver) as the video route.
-            AirPlayButton().frame(width: 36, height: 36)
+            AirPlayButton().frame(width: 32, height: 32)
         }
         .padding(.horizontal)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
     }
 
-    // MARK: Search
+    // MARK: Search bar
 
-    private var searchField: some View {
-        HStack {
-            TextField("Dán link YouTube hoặc nhập từ khoá", text: $query)
-                .textFieldStyle(.roundedBorder)
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Tìm kiếm trên YouTube", text: $search.query)
+                .focused($searchFocused)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
-                .onSubmit(submit)
-            if isSearching { ProgressView() }
+                .onSubmit {
+                    search.submit()
+                    tab = .home
+                }
+            if search.isLoading {
+                ProgressView()
+            } else if !search.query.isEmpty || search.isShowingResults {
+                Button {
+                    search.clear()
+                    searchFocused = false
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+            }
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color(.secondarySystemBackground), in: Capsule())
     }
 
-    private func submit() {
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+    // MARK: Content
 
-        if let id = Video.extractID(from: text) {
-            player.play(Video(id: id, title: "YouTube", channel: ""))
-            query = ""
-            return
-        }
-
-        tab = .search
-        isSearching = true
-        Task {
-            defer { isSearching = false }
-            do {
-                results = try await YouTubeSearchService().search(text)
-            } catch {
-                player.lastError = error.localizedDescription
+    @ViewBuilder
+    private var content: some View {
+        if searchFocused && !search.suggestions.isEmpty {
+            suggestionList
+        } else {
+            switch tab {
+            case .home:
+                if search.isShowingResults {
+                    VideoList(videos: search.results,
+                              emptyText: search.isLoading ? nil : (search.errorMessage ?? "Không có kết quả"),
+                              onPlay: { player.play($0, queue: search.results) },
+                              onAppearLast: { search.loadMoreIfNeeded(after: $0) })
+                } else {
+                    homeFeed
+                }
+            case .favorites:
+                VideoList(videos: store.favorites, emptyText: "Chưa có video yêu thích",
+                          onPlay: { player.play($0, queue: store.favorites) })
+            case .history:
+                VideoList(videos: store.history, emptyText: "Chưa xem video nào",
+                          onPlay: { player.play($0, queue: store.history) })
             }
         }
     }
 
-    // MARK: Lists
-
-    private var currentList: [Video] {
-        switch tab {
-        case .search: return results
-        case .favorites: return store.favorites
-        case .history: return store.history
+    private var suggestionList: some View {
+        List(search.suggestions, id: \.self) { suggestion in
+            Button {
+                searchFocused = false
+                tab = .home
+                search.submit(suggestion)
+            } label: {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    Text(suggestion)
+                    Spacer()
+                    Image(systemName: "arrow.up.left").foregroundStyle(.secondary)
+                        .onTapGesture { search.query = suggestion + " " }
+                }
+            }
+            .buttonStyle(.plain)
         }
+        .listStyle(.plain)
     }
 
-    private var list: some View {
-        List(currentList) { video in
-            Button {
-                player.play(video, queue: currentList)
-            } label: {
-                HStack(spacing: 12) {
-                    AsyncImage(url: video.thumbnailURL) { image in
-                        image.resizable().aspectRatio(16 / 9, contentMode: .fill)
-                    } placeholder: {
-                        Color.gray.opacity(0.3)
-                    }
-                    .frame(width: 112, height: 63)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(video.title).font(.subheadline).lineLimit(2)
-                        Text(video.channel).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                    if video.id == player.currentVideo?.id {
-                        Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint)
+    private var homeFeed: some View {
+        VStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(home.categories) { category in
+                        let isSelected = category.id == home.selectedID
+                        Button(category.title) { home.selectedID = category.id }
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .foregroundStyle(isSelected ? Color(.systemBackground) : Color.primary)
+                            .background(isSelected ? Color.primary : Color(.secondarySystemBackground),
+                                        in: RoundedRectangle(cornerRadius: 8))
                     }
                 }
+                .padding(.horizontal)
+                .padding(.bottom, 6)
+            }
+
+            VideoList(videos: home.items,
+                      emptyText: home.isLoading ? nil : (home.errorMessage ?? "Không có video"),
+                      onPlay: { player.play($0, queue: home.items) },
+                      onAppearLast: { home.loadMoreIfNeeded(after: $0) },
+                      onRefresh: { home.load(force: true) })
+        }
+    }
+}
+
+// MARK: - Video list
+
+private struct VideoList: View {
+    let videos: [Video]
+    /// nil while loading (shows a spinner).
+    let emptyText: String?
+    let onPlay: @MainActor (Video) -> Void
+    var onAppearLast: (@MainActor (Video) -> Void)? = nil
+    var onRefresh: (@MainActor () -> Void)? = nil
+
+    // Not private: a private stored property would make the memberwise init private.
+    @ObservedObject var player = PlayerController.shared
+    @ObservedObject var store = VideoStore.shared
+
+    var body: some View {
+        List(videos) { video in
+            Button { onPlay(video) } label: {
+                VideoRow(video: video, isPlaying: video.id == player.currentVideo?.id)
             }
             .buttonStyle(.plain)
             .swipeActions {
                 Button(store.isFavorite(video) ? "Bỏ thích" : "Thích") { store.toggleFavorite(video) }
                     .tint(.pink)
             }
+            .onAppear { onAppearLast?(video) }
         }
         .listStyle(.plain)
+        .refreshable { await MainActor.run { onRefresh?() } }
         .overlay {
-            if currentList.isEmpty {
-                Text(tab == .search ? "Dán link YouTube hoặc tìm kiếm để bắt đầu" : "Chưa có video")
-                    .foregroundStyle(.secondary)
+            if videos.isEmpty {
+                if let emptyText {
+                    Text(emptyText).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+                } else {
+                    ProgressView()
+                }
             }
         }
+    }
+}
+
+private struct VideoRow: View {
+    let video: Video
+    let isPlaying: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ZStack(alignment: .bottomTrailing) {
+                AsyncImage(url: video.thumbnailURL) { image in
+                    image.resizable().aspectRatio(16 / 9, contentMode: .fill)
+                } placeholder: {
+                    Color.gray.opacity(0.3)
+                }
+                .frame(width: 140, height: 79)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                if let duration = video.duration {
+                    Text(duration)
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Color.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
+                        .padding(4)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(video.title).font(.subheadline).lineLimit(2)
+                Text(video.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 0)
+            if isPlaying {
+                Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint)
+            }
+        }
+        .contentShape(Rectangle())
     }
 }
 

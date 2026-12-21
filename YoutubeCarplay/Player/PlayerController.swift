@@ -109,8 +109,23 @@ final class PlayerController: NSObject, ObservableObject {
         guard let current = currentVideo,
               let index = queue.firstIndex(where: { $0.id == current.id }) else { return }
         let target = index + offset
-        guard queue.indices.contains(target) else { return }
-        play(queue[target], queue: queue)
+        if queue.indices.contains(target) {
+            play(queue[target], queue: queue)
+        } else if offset > 0 {
+            autoplayRelated(after: current)
+        }
+    }
+
+    /// End of the list: continue with a related video, like YouTube's autoplay.
+    private func autoplayRelated(after video: Video) {
+        Task {
+            let played = Set(VideoStore.shared.history.prefix(50).map(\.id)).union(queue.map(\.id))
+            guard let related = try? await InnerTubeClient.shared.related(to: video.id),
+                  currentVideo?.id == video.id else { return }
+            let fresh = related.filter { !played.contains($0.id) }
+            guard let next = fresh.first else { return }
+            play(next, queue: queue + [next] + fresh.dropFirst())
+        }
     }
 
     private func call(_ js: String) {

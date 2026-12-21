@@ -10,6 +10,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private var interfaceController: CPInterfaceController?
     private var cancellables = Set<AnyCancellable>()
 
+    private lazy var homeTemplate = makeListTemplate(title: "Trang chủ", systemImage: "house.fill")
     private lazy var favoritesTemplate = makeListTemplate(title: "Yêu thích", systemImage: "heart.fill")
     private lazy var historyTemplate = makeListTemplate(title: "Lịch sử", systemImage: "clock.fill")
 
@@ -19,11 +20,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                                   didConnect interfaceController: CPInterfaceController) {
         self.interfaceController = interfaceController
 
-        let tabs = CPTabBarTemplate(templates: [favoritesTemplate, historyTemplate])
+        let tabs = CPTabBarTemplate(templates: [homeTemplate, favoritesTemplate, historyTemplate])
         interfaceController.setRootTemplate(tabs, animated: false, completion: nil)
 
         configureNowPlaying()
         bindData()
+        HomeFeed.shared.loadForYouIfNeeded()
         DrivingMonitor.shared.start()
     }
 
@@ -40,13 +42,25 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         template.tabTitle = title
         template.tabImage = UIImage(systemName: systemImage)
         template.emptyViewTitleVariants = ["Chưa có video"]
-        template.emptyViewSubtitleVariants = ["Thêm video từ iPhone"]
+        template.emptyViewSubtitleVariants = ["Tìm và xem video trên iPhone"]
         return template
     }
 
     private func bindData() {
         let store = VideoStore.shared
         let player = PlayerController.shared
+
+        // "Dành cho bạn" feed (related to watch history), same as the phone's home screen.
+        HomeFeed.shared.$feeds
+            .map { $0[HomeFeed.forYouID] ?? [] }
+            .removeDuplicates()
+            .combineLatest(player.$currentVideo.map { $0?.id }.removeDuplicates())
+            .receive(on: RunLoop.main)
+            .sink { [weak self] videos, playingID in
+                guard let self else { return }
+                self.homeTemplate.updateSections([self.section(for: videos, playingID: playingID)])
+            }
+            .store(in: &cancellables)
 
         store.$favorites
             .combineLatest(player.$currentVideo.map { $0?.id }.removeDuplicates())

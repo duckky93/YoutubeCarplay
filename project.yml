@@ -35,8 +35,6 @@ targets:
               - youtubecarplay
         NSLocationWhenInUseUsageDescription: >-
           Dùng tốc độ xe để tự động dừng video khi xe đang chạy.
-        # Optional: YouTube Data API v3 key for search (set in Config.xcconfig or here).
-        YouTubeAPIKey: $(YOUTUBE_API_KEY)
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
           UISceneConfigurations:
@@ -59,5 +57,4 @@ targets:
         # a device build can't be signed with it until Apple grants it to your team.
         # Once granted, set CODE_SIGN_ENTITLEMENTS for all SDKs (remove the [sdk=...] part).
         "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": YoutubeCarplay/Resources/YoutubeCarplay.entitlements
-        YOUTUBE_API_KEY: ""
         TARGETED_DEVICE_FAMILY: "1"

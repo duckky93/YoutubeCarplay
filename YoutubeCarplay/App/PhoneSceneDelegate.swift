@@ -32,9 +32,10 @@ final class PhoneSceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func open(_ url: URL) {
-        let raw = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?.first(where: { $0.name == "v" })?.value ?? url.absoluteString
-        guard let id = Video.extractID(from: raw) else { return }
+        let v = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "v" })?.value
+        let id = v.flatMap { Video.isValidID($0) ? $0 : nil } ?? Video.extractID(from: url.absoluteString)
+        guard let id else { return }
         Task { @MainActor in
             PlayerController.shared.play(Video(id: id, title: "YouTube", channel: ""))
         }

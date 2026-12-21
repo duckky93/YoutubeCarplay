@@ -37,7 +37,10 @@ App này dùng cách thứ 3. Phần "nền webview" vẫn giữ nguyên: WebKit
 | `CarPlay/CarPlaySceneDelegate.swift` | Giao diện CarPlay: tab Yêu thích / Lịch sử, Now Playing, cảnh báo |
 | `Safety/DrivingMonitor.swift` | Dùng tốc độ GPS: tự dừng video khi xe chạy trên ~10 km/h |
 | `UI/ContentView.swift` | Giao diện iPhone: trình phát, nút AirPlay (`AVRoutePickerView`), dán link, tìm kiếm |
-| `Library/*` | Đọc ID video từ link, lưu yêu thích/lịch sử, tìm kiếm qua YouTube Data API v3, cache ảnh thumbnail |
+| `Library/InnerTubeClient.swift` | Gọi API nội bộ mà web youtube.com dùng (`/youtubei/v1/search`, `/next`): tìm theo tên, video liên quan, gợi ý từ khoá. Không cần API key |
+| `Library/HomeFeed.swift` | Trang chủ: "Dành cho bạn" (video liên quan tới lịch sử xem) và các chip chủ đề (Âm nhạc, Tin tức, Trực tiếp…) |
+| `Library/SearchModel.swift` | Ô tìm kiếm: gợi ý khi gõ, kết quả theo tên, tải thêm khi cuộn |
+| `Library/*` (còn lại) | Model video, lưu yêu thích/lịch sử, cache ảnh thumbnail |
 | `project.yml` | File cấu hình XcodeGen: Info.plist, scene CarPlay, entitlement |
 
 ## 3. Build
@@ -53,8 +56,7 @@ xcodegen && open YoutubeCarplay.xcodeproj
 1. Mở `project.yml`, điền `DEVELOPMENT_TEAM` (Team ID, xem trong Xcode ▸ Settings ▸ Accounts),
    rồi chạy lại `xcodegen`. Bundle ID mặc định là `duckky.lab.youtubecarplay`; nếu Xcode báo
    "not available" thì đổi `PRODUCT_BUNDLE_IDENTIFIER` thành tên khác theo dạng `duckky.lab.xxx`.
-2. (Tuỳ chọn) Để dùng tìm kiếm, tạo API key **YouTube Data API v3** trên Google Cloud Console
-   và gán vào build setting `YOUTUBE_API_KEY` trong `project.yml`. Không có key thì vẫn dán link được.
+2. Tìm kiếm không cần API key: app gọi cùng API mà trang web youtube.com dùng.
 3. **Test trên Simulator:** chạy app, rồi mở *I/O ▸ External Displays ▸ CarPlay* (hoặc dùng
    app *CarPlay Simulator* trong Additional Tools for Xcode). Simulator chấp nhận entitlement
    mà không cần Apple duyệt.
@@ -82,6 +84,9 @@ xcodegen && open YoutubeCarplay.xcodeproj
   `CPSessionConfiguration.supportsVideoPlayback` và chuyển sang trình phát của hệ thống. Code này
   chỉ dùng các template đã có từ iOS 14 để chắc chắn build được; khi có Xcode mới, nên thêm phần
   kiểm tra `supportsVideoPlayback` (xem WWDC26 session 212).
+- **Tìm kiếm dùng API không chính thức:** `/youtubei/v1` không có tài liệu công khai và không nằm
+  trong điều khoản API của YouTube; YouTube có thể đổi bất cứ lúc nào. Nếu tìm kiếm trả về rỗng,
+  cập nhật `clientVersion` hoặc `InnerTubeParser` trong `InnerTubeClient.swift`.
 - **Điều khoản YouTube & App Store:** chỉ dùng player nhúng chính thức. Không tách link stream,
   không phát nền khi không AirPlay, không chặn quảng cáo. Apple khó duyệt một app YouTube
   của bên thứ ba lên App Store; dự án này phù hợp để dùng cá nhân hoặc học hỏi.
