@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Navigation-app entitlement: CarPlay hands the app a CPWindow to draw into, which is how the
+	     YouTube player is shown full screen on the car display ("window mode", like CarTube).
+	     Apple only grants it to real navigation apps, so it is used for Simulator builds and for
+	     sideloaded builds (scripts/build-trollstore.sh). -->
+	<key>com.apple.developer.carplay-maps</key>
+	<true/>
+</dict>
+</plist>

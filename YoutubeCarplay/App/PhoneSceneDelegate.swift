@@ -24,9 +24,10 @@ final class PhoneSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidEnterBackground(_ scene: UIScene) {
         // YouTube's terms don't allow background play. Only keep playing while the video itself is
-        // being shown on an external AirPlay display (the car screen).
+        // on the car screen: in the CarPlay window, or on an external AirPlay display.
         let player = PlayerController.shared
-        if player.isPlaying && !(player.isExternalPlayback || AVAudioSession.isAirPlayRouteActive) {
+        let onCar = player.isOnCarScreen || player.isExternalPlayback || AVAudioSession.isAirPlayRouteActive
+        if player.isPlaying && !onCar {
             player.pause()
         }
     }

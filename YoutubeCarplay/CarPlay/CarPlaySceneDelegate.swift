@@ -2,40 +2,157 @@ import CarPlay
 import Combine
 import UIKit
 
-/// CarPlay UI. Third-party apps cannot draw arbitrary views (e.g. a WKWebView) on the CarPlay
-/// screen; they can only use Apple's templates. So the car screen is used for *browsing and
-/// control* (lists + Now Playing), while the *video* itself reaches the car display through
-/// AirPlay video from the WKWebView running on the iPhone (CarPlay "video in car", parked only).
+/// CarPlay UI, in one of two modes depending on the app's CarPlay entitlement:
+///
+/// - **Window mode** (`com.apple.developer.carplay-maps`, like CarTube): CarPlay gives navigation
+///   apps a `CPWindow` they can draw into. The YouTube WKWebView is moved into that window, so the
+///   video plays full screen on the car display. A `CPMapTemplate` on top provides the buttons
+///   (list, previous, play/pause, next). Apple only grants this entitlement to real navigation
+///   apps, so this mode runs in the Xcode CarPlay Simulator and on sideloaded builds (TrollStore).
+///
+/// - **Template mode** (`com.apple.developer.carplay-video`, the official way): only Apple's
+///   templates (tabs, lists, Now Playing); the video reaches the car display via AirPlay video on
+///   cars that support "video in car".
 final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     private var interfaceController: CPInterfaceController?
+    private var carWindow: CPWindow?
     private var cancellables = Set<AnyCancellable>()
 
     private lazy var homeTemplate = makeListTemplate(title: "Trang chủ", systemImage: "house.fill")
     private lazy var favoritesTemplate = makeListTemplate(title: "Yêu thích", systemImage: "heart.fill")
     private lazy var historyTemplate = makeListTemplate(title: "Lịch sử", systemImage: "clock.fill")
 
-    // MARK: Scene lifecycle
+    private var isWindowMode: Bool { carWindow != nil }
+
+    // Window-mode controls.
+    private lazy var playPauseButton = makeMapButton("play.fill") { PlayerController.shared.togglePlayPause() }
+    private lazy var favoriteBarButton = CPBarButton(title: "♡ Thích") { _ in
+        if let video = PlayerController.shared.currentVideo { VideoStore.shared.toggleFavorite(video) }
+    }
+
+    // MARK: Scene lifecycle – window mode (carplay-maps)
+
+    func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
+                                  didConnect interfaceController: CPInterfaceController,
+                                  to window: CPWindow) {
+        self.interfaceController = interfaceController
+        self.carWindow = window
+
+        let videoController = CarVideoViewController()
+        window.rootViewController = videoController
+        videoController.loadViewIfNeeded()
+        PlayerController.shared.setCarContainer(videoController.view)
+
+        interfaceController.setRootTemplate(makeMapTemplate(), animated: false, completion: nil)
+        commonSetup()
+        bindWindowControls()
+    }
+
+    func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
+                                  didDisconnect interfaceController: CPInterfaceController,
+                                  from window: CPWindow) {
+        PlayerController.shared.setCarContainer(nil)
+        window.rootViewController = nil
+        teardown()
+    }
+
+    // MARK: Scene lifecycle – template mode (carplay-video / carplay-audio)
 
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
                                   didConnect interfaceController: CPInterfaceController) {
-        self.interfaceController = interfaceController
+        // A navigation app gets the `to window:` callback instead; wait one run-loop turn so we
+        // never build the template UI on top of the window UI.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.carWindow == nil else { return }
+            self.interfaceController = interfaceController
+            let tabs = CPTabBarTemplate(templates: [self.homeTemplate, self.favoritesTemplate, self.historyTemplate])
+            interfaceController.setRootTemplate(tabs, animated: false, completion: nil)
+            self.configureNowPlaying()
+            self.commonSetup()
+        }
+    }
 
-        let tabs = CPTabBarTemplate(templates: [homeTemplate, favoritesTemplate, historyTemplate])
-        interfaceController.setRootTemplate(tabs, animated: false, completion: nil)
+    func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
+                                  didDisconnectInterfaceController interfaceController: CPInterfaceController) {
+        if !isWindowMode { teardown() }
+    }
 
-        configureNowPlaying()
+    private func commonSetup() {
         bindData()
         HomeFeed.shared.loadForYouIfNeeded()
         DrivingMonitor.shared.start()
     }
 
-    func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
-                                  didDisconnectInterfaceController interfaceController: CPInterfaceController) {
+    private func teardown() {
         cancellables.removeAll()
-        self.interfaceController = nil
+        interfaceController = nil
+        carWindow = nil
     }
 
-    // MARK: Templates
+    // MARK: Window mode UI
+
+    private func makeMapTemplate() -> CPMapTemplate {
+        let map = CPMapTemplate()
+        // Buttons fade out after a few seconds so the video is truly full screen; touching the
+        // screen (or the car's knob) brings them back.
+        map.automaticallyHidesNavigationBar = true
+        map.hidesButtonsWithNavigationBar = true
+        map.leadingNavigationBarButtons = [CPBarButton(title: "☰ Danh sách") { [weak self] _ in self?.showLibrary() }]
+        map.trailingNavigationBarButtons = [favoriteBarButton]
+        map.mapButtons = [
+            makeMapButton("gobackward.10") { PlayerController.shared.skip(by: -10) },
+            makeMapButton("backward.fill") { PlayerController.shared.playPrevious() },
+            playPauseButton,
+            makeMapButton("forward.fill") { PlayerController.shared.playNext() },
+        ]
+        return map
+    }
+
+    private func makeMapButton(_ symbol: String, action: @escaping @MainActor () -> Void) -> CPMapButton {
+        let button = CPMapButton { _ in MainActor.assumeIsolated { action() } }
+        button.image = UIImage(systemName: symbol)
+        return button
+    }
+
+    private func bindWindowControls() {
+        let player = PlayerController.shared
+        player.$state
+            .map { $0 == .playing || $0 == .buffering }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] playing in
+                self?.playPauseButton.image = UIImage(systemName: playing ? "pause.fill" : "play.fill")
+            }
+            .store(in: &cancellables)
+
+        player.$currentVideo
+            .combineLatest(VideoStore.shared.$favorites)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] video, _ in
+                let liked = video.map { VideoStore.shared.isFavorite($0) } ?? false
+                self?.favoriteBarButton.title = liked ? "♥ Đã thích" : "♡ Thích"
+            }
+            .store(in: &cancellables)
+    }
+
+    /// Navigation apps can't use a tab bar, so the library is a grid menu that opens the lists.
+    private func showLibrary() {
+        guard let interfaceController else { return }
+        let entries: [(String, String, CPListTemplate)] = [
+            ("Trang chủ", "house.fill", homeTemplate),
+            ("Yêu thích", "heart.fill", favoritesTemplate),
+            ("Lịch sử", "clock.fill", historyTemplate),
+        ]
+        let buttons = entries.map { title, symbol, list in
+            CPGridButton(titleVariants: [title], image: UIImage(systemName: symbol)!) { [weak interfaceController] _ in
+                interfaceController?.pushTemplate(list, animated: true, completion: nil)
+            }
+        }
+        interfaceController.pushTemplate(CPGridTemplate(title: "Danh sách", gridButtons: buttons),
+                                         animated: true, completion: nil)
+    }
+
+    // MARK: Lists (both modes)
 
     private func makeListTemplate(title: String, systemImage: String) -> CPListTemplate {
         let template = CPListTemplate(title: title, sections: [])
@@ -90,7 +207,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func section(for videos: [Video], playingID: String?) -> CPListSection {
         let limited = Array(videos.prefix(CPListTemplate.maximumItemCount))
         let items: [CPListItem] = limited.map { video in
-            let item = CPListItem(text: video.title, detailText: video.channel)
+            let item = CPListItem(text: video.title, detailText: video.subtitle)
             item.isPlaying = (video.id == playingID)
             item.playingIndicatorLocation = .trailing
             item.handler = { [weak self] _, completion in
@@ -111,10 +228,15 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             return
         }
         PlayerController.shared.play(video, queue: list)
-        showNowPlaying()
+        if isWindowMode {
+            // Back to the full-screen video.
+            interfaceController?.popToRootTemplate(animated: true, completion: nil)
+        } else {
+            showNowPlaying()
+        }
     }
 
-    // MARK: Now Playing
+    // MARK: Now Playing (template mode only; not available to navigation apps)
 
     private func configureNowPlaying() {
         let nowPlaying = CPNowPlayingTemplate.shared

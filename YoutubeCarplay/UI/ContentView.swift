@@ -71,7 +71,8 @@ struct ContentView: View {
         let maxHeight: CGFloat? = isFullscreen ? .infinity : (hasVideo ? nil : 0)
         return VStack(spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                PlayerWebView(webView: player.webView)
+                PlayerWebView()
+                if player.isOnCarScreen { CarScreenNotice() }
                 if driving.isMoving { DrivingOverlay() }
                 if isFullscreen {
                     Button { Orientation.request(.portrait) } label: {
@@ -325,11 +326,30 @@ enum Orientation {
     }
 }
 
-/// Hosts the single shared WKWebView owned by PlayerController.
+/// Player area on the phone. PlayerController puts the shared WKWebView inside this container,
+/// or moves it to the CarPlay window while that is connected.
 struct PlayerWebView: UIViewRepresentable {
-    let webView: WKWebView
-    func makeUIView(context: Context) -> WKWebView { webView }
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func makeUIView(context: Context) -> UIView {
+        let container = UIView()
+        container.backgroundColor = .black
+        PlayerController.shared.setPhoneContainer(container)
+        return container
+    }
+    func updateUIView(_ uiView: UIView, context: Context) {}
+}
+
+/// Shown on the phone while the video is on the car screen.
+private struct CarScreenNotice: View {
+    var body: some View {
+        ZStack {
+            Color.black
+            VStack(spacing: 8) {
+                Image(systemName: "car.fill").font(.largeTitle)
+                Text("Video đang phát trên màn hình CarPlay")
+            }
+            .foregroundStyle(.white)
+        }
+    }
 }
 
 /// System route picker; with prioritizesVideoDevices it lists video-capable AirPlay targets first,

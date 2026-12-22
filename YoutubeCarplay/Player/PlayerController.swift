@@ -24,12 +24,16 @@ final class PlayerController: NSObject, ObservableObject {
     /// True while the <video> element plays on an AirPlay target (e.g. the car display).
     @Published private(set) var isExternalPlayback = false
     @Published var lastError: String?
+    /// True while the video is drawn on the CarPlay screen (window mode, see CarPlaySceneDelegate).
+    @Published private(set) var isOnCarScreen = false
 
     /// Up-next list taken from the list the user picked a video from.
     private(set) var queue: [Video] = []
     private var reloadAfterCrash = false
 
     let webView: WKWebView
+    private weak var phoneContainer: UIView?
+    private weak var carContainer: UIView?
 
     var isPlaying: Bool { state == .playing || state == .buffering }
 
@@ -63,6 +67,33 @@ final class PlayerController: NSObject, ObservableObject {
         configureAudioSession()
         configureRemoteCommands()
         observeRouteChanges()
+    }
+
+    // MARK: - Where the video is drawn
+
+    /// The phone's player area registers itself here.
+    func setPhoneContainer(_ view: UIView) {
+        phoneContainer = view
+        mountWebView()
+    }
+
+    /// CarPlay window mode: pass the car window's view to move the video onto the car screen,
+    /// or nil when CarPlay disconnects to bring it back to the phone.
+    func setCarContainer(_ view: UIView?) {
+        carContainer = view
+        mountWebView()
+    }
+
+    /// There is only one WKWebView (one YouTube player), so it is moved, not duplicated:
+    /// playback continues while it changes screens.
+    private func mountWebView() {
+        let onCar = carContainer != nil
+        if isOnCarScreen != onCar { isOnCarScreen = onCar }
+        guard let target = carContainer ?? phoneContainer, webView.superview !== target else { return }
+        webView.removeFromSuperview()
+        webView.frame = target.bounds
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        target.insertSubview(webView, at: 0)   // overlays (driving warning…) stay on top
     }
 
     // MARK: - Commands
