@@ -36,6 +36,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
                                   didConnect interfaceController: CPInterfaceController,
                                   to window: CPWindow) {
+        connectedAt = Date()
         log("didConnect (window mode) window=\(window.bounds.size) scale=\(window.screen.scale)")
         self.interfaceController = interfaceController
         self.carWindow = window
@@ -97,8 +98,10 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     /// Filter the Xcode console with "[CarPlay]" to follow the connection steps.
     private func log(_ message: String) {
-        print("[CarPlay] \(message)")
+        let elapsed = connectedAt.map { String(format: " +%.1fs", Date().timeIntervalSince($0)) } ?? ""
+        print("[CarPlay]\(elapsed) \(message)")
     }
+    private var connectedAt: Date?
 
     private func commonSetup() {
         bindData()

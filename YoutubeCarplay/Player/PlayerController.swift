@@ -95,7 +95,9 @@ final class PlayerController: NSObject, ObservableObject {
     /// There is only one WKWebView (one YouTube player), so it is moved, not duplicated:
     /// playback continues while it changes screens.
     private func mountWebView() {
-        let car = Self.keepVideoOnPhone ? nil : carContainer
+        // Only move to the car once a video is picked: the car screen shows the plain UIKit idle
+        // screen until then (and this tells apart "web view on CarPlay" problems from others).
+        let car = (Self.keepVideoOnPhone || currentVideo == nil) ? nil : carContainer
         let onCar = car != nil
         if isOnCarScreen != onCar { isOnCarScreen = onCar }
         guard let target = car ?? phoneContainer, webView.superview !== target else { return }
@@ -115,6 +117,7 @@ final class PlayerController: NSObject, ObservableObject {
         }
         self.queue = queue.isEmpty ? [video] : queue
         currentVideo = video
+        mountWebView()
         currentTime = 0
         duration = 0
         try? AVAudioSession.sharedInstance().setActive(true)
