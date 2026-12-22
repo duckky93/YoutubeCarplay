@@ -12,8 +12,15 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         print("[CarPlay] scene connecting, role=\(connectingSceneSession.role.rawValue)")
         // Scene classes are declared in Info.plist (UIApplicationSceneManifest):
-        // "Phone" -> PhoneSceneDelegate, "CarPlay" -> CarPlaySceneDelegate.
-        return UISceneConfiguration(name: connectingSceneSession.role == .carTemplateApplication ? "CarPlay" : "Phone",
-                                    sessionRole: connectingSceneSession.role)
+        // "Phone" -> PhoneSceneDelegate, "CarScreen" -> CarScreenSceneDelegate (APTV-style plain
+        // window on the car screen), "CarPlay" -> CarPlaySceneDelegate (template / map window).
+        let role = connectingSceneSession.role
+        if role == carScreenSceneRole {
+            let config = UISceneConfiguration(name: "CarScreen", sessionRole: role)
+            config.sceneClass = UIWindowScene.self
+            config.delegateClass = CarScreenSceneDelegate.self
+            return config
+        }
+        return UISceneConfiguration(name: role == .carTemplateApplication ? "CarPlay" : "Phone", sessionRole: role)
     }
 }

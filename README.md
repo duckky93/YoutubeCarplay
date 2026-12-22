@@ -1,10 +1,13 @@
 # YoutubeCarplay
 
 App iOS phát YouTube cho Apple CarPlay, dùng **WKWebView + YouTube IFrame Player API**.
-Có hai chế độ hiển thị trên xe:
+Có ba chế độ hiển thị trên xe:
 
-- **Chế độ cửa sổ (mặc định, giống CarTube):** player YouTube được vẽ **toàn màn hình** lên màn
-  hình CarPlay qua `CPWindow`. Chạy trong CarPlay Simulator, hoặc trên xe với bản cài qua TrollStore.
+- **Chế độ màn hình xe (mặc định, target `YoutubeCarplay`, giống APTV):** CarPlay cấp cho app một
+  `UIWindowScene` thường (role `UIWindowSceneSessionRoleCarPlay`). App tự vẽ giao diện cảm ứng và
+  player YouTube lên màn hình xe. Cần entitlement CarPlay video + audio và **iOS 26.4 trở lên**.
+- **Chế độ cửa sổ bản đồ (target `YoutubeCarplayNav`, giống CarTube):** player được vẽ vào
+  `CPWindow` của app bản đồ. Trên CarPlay Simulator, CarPlay đóng app khi có WebView trong cửa sổ này.
 - **Chế độ template (chính thức):** chọn video trên màn hình xe, hình được đẩy lên bằng
   **AirPlay video** (tính năng "video in car" của CarPlay, chỉ khi xe đang đỗ).
 
@@ -39,6 +42,7 @@ App hỗ trợ cả cách 2 và cách 3. Ở cách 3, phần "nền webview" v�
 | `Player/PlayerHTML.swift` | Trang HTML dùng YouTube IFrame API, và script cho phép AirPlay trên thẻ `<video>` trong iframe |
 | `Player/PlayerController.swift` | `WKWebView` dùng chung, cầu nối JS ↔ Swift, hàng đợi phát, Now Playing, nút điều khiển trên vô-lăng/màn hình xe |
 | `CarPlay/CarPlaySceneDelegate.swift` | Giao diện CarPlay, 2 chế độ: cửa sổ (`CPWindow` + `CPMapTemplate`, video toàn màn hình) và template (tab Trang chủ / Yêu thích / Lịch sử + Now Playing) |
+| `CarPlay/CarScreenSceneDelegate.swift`, `CarPlay/CarScreenView.swift` | Chế độ màn hình xe (giống APTV): scene `UIWindowScene` trên CarPlay và giao diện SwiftUI cảm ứng trên xe |
 | `CarPlay/CarVideoViewController.swift` | Màn hình video trên xe ở chế độ cửa sổ, kèm lớp che khi xe đang chạy |
 | `Safety/DrivingMonitor.swift` | Dùng tốc độ GPS: tự dừng video khi xe chạy trên ~10 km/h |
 | `UI/ContentView.swift` | Giao diện iPhone: trình phát, nút AirPlay (`AVRoutePickerView`), dán link, tìm kiếm |
@@ -71,7 +75,27 @@ xcodegen && open YoutubeCarplay.xcodeproj
    cho iPhone vẫn ký và cài được, nhưng app **chưa hiện trên CarPlay**. Khi đã được cấp, bỏ phần
    `[sdk=iphonesimulator*]` trong `project.yml` rồi chạy lại `xcodegen`.
 
-## 4. Chế độ cửa sổ: video toàn màn hình trên CarPlay (giống CarTube)
+## 4. Chế độ màn hình xe (giống APTV) – mặc định
+
+Cách APTV hiển thị trình duyệt trên CarPlay: app có entitlement `com.apple.developer.carplay-video`
+**và** `com.apple.developer.carplay-audio` (thiếu audio thì app không hiện trên xe) khai báo một scene
+`UIWindowSceneSessionRoleCarPlay` với class `UIWindowScene` trong Info.plist. Từ iOS 26.4, CarPlay
+tạo scene này thay vì template, nên mọi thứ UIKit/SwiftUI vẽ (kể cả `WKWebView`) đều hiện trên xe
+và nhận cảm ứng từ màn hình xe.
+
+- Code: `CarPlay/CarScreenSceneDelegate.swift` (scene), `CarPlay/CarScreenView.swift` (giao diện
+  SwiftUI trên xe: danh sách Trang chủ / Tìm kiếm / Yêu thích / Lịch sử, player toàn màn hình, nút
+  điều khiển tự ẩn, che màn hình khi xe chạy).
+- Entitlement: `Resources/CarPlayVideoWindow.entitlements`, chỉ gắn vào bản build Simulator.
+- **Simulator:** cần runtime **iOS 26.4 trở lên**. Chọn scheme `YoutubeCarplay`, chạy, mở
+  *I/O ▸ External Displays ▸ CarPlay*, bấm icon app. Log có dòng `[CarScreen] willConnect…`.
+- **iPhone thật:** Apple phải cấp 2 entitlement trên cho team, hoặc cài bản tự ký có entitlement
+  (`./scripts/build-trollstore.sh`, chỉ khi có TrollStore). iPhone cũng phải chạy iOS 26.4 trở lên.
+
+## 5. Chế độ cửa sổ bản đồ: video toàn màn hình trên CarPlay (giống CarTube)
+
+Target `YoutubeCarplayNav`. Trên CarPlay Simulator, CarPlay đóng app ngay khi `WKWebView` được đưa
+vào `CPWindow`; giữ lại để tham khảo.
 
 App có entitlement `com.apple.developer.carplay-maps` (dành cho app bản đồ) sẽ được CarPlay cấp
 một `CPWindow` để vẽ tự do. App chuyển chính `WKWebView` đang phát YouTube vào cửa sổ đó, nên video
@@ -91,27 +115,27 @@ hiện **toàn màn hình trên màn hình xe** và vẫn phát liên tục. Tr�
 - **Điều khiển trên xe:** chạm vào màn hình để hiện nút. Bấm *☰ Danh sách* để mở Trang chủ,
   Yêu thích, Lịch sử; chọn một video là quay về màn hình video. Nút vô-lăng vẫn dùng được.
 - **An toàn:** khi xe chạy (tốc độ GPS trên khoảng 10 km/h), video bị che và tạm dừng.
-- **Simulator:** bản build Simulator dùng sẵn `CarPlayWindow.entitlements`. Chạy app, mở
+- **Simulator:** chọn scheme `YoutubeCarplayNav` (dùng `CarPlayWindow.entitlements`). Chạy app, mở
   *I/O ▸ External Displays ▸ CarPlay*, rồi chọn app trên màn hình CarPlay.
   Muốn thử cảnh báo khi xe chạy: *Features ▸ Location ▸ Freeway Drive*.
 - **Trên xe thật (ví dụ VinFast VF5):** Apple không cấp `carplay-maps` cho app này, nên Xcode
   không ký được bản cài thường. Cách duy nhất là **TrollStore**:
   1. Kiểm tra iPhone có cài được TrollStore không. TrollStore chỉ chạy trên một số bản iOS:
      14.0 – 16.6.1, 16.7 RC và 17.0. Từ 17.0.1 trở lên thì không dùng được.
-  2. Trên Mac: `brew install xcodegen ldid`, rồi chạy `./scripts/build-trollstore.sh`.
+  2. Trên Mac: `brew install xcodegen ldid`, rồi chạy `./scripts/build-trollstore.sh nav`.
   3. AirDrop file `build/YoutubeCarplay.tipa` sang iPhone và mở bằng TrollStore.
   4. Cắm CarPlay: app hiện trên màn hình xe như một app bản đồ.
-- **Chuyển sang chế độ template:** trong `project.yml`, đổi
+- **Chuyển sang chế độ template:** trong target `YoutubeCarplayNav` của `project.yml`, đổi
   `CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]` sang `YoutubeCarplay.entitlements`.
 
-## 5. Cách dùng trong xe (chế độ template)
+## 6. Cách dùng trong xe (chế độ template)
 
 1. Trên iPhone: dán link hoặc tìm video, bấm ♥ để thêm vào **Yêu thích**.
 2. Trên màn hình CarPlay: mở app ▸ chọn video. Nút trên vô-lăng dùng để play/pause/next.
 3. Nếu hình chưa lên màn hình xe: bấm nút **AirPlay** trên iPhone ▸ chọn màn hình xe.
 4. Khi xe chạy, app dừng video và hiện cảnh báo. Xe cũng tự tắt video khi chạy.
 
-## 6. Rủi ro và việc cần kiểm tra trên thiết bị thật
+## 7. Rủi ro và việc cần kiểm tra trên thiết bị thật
 
 - **AirPlay từ iframe YouTube:** thẻ `<video>` nằm trong iframe của youtube.com. Việc YouTube
   có cho AirPlay video trong player nhúng hay không (MSE / ManagedMediaSource) **phải test trên

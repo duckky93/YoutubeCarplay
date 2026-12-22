@@ -1,4 +1,11 @@
 # Generate the Xcode project on a Mac with:  brew install xcodegen && xcodegen
+#
+# Two app targets, same code, different CarPlay setup (pick the scheme in Xcode):
+# - YoutubeCarplay (default): "car screen" mode like APTV. CarPlay video + audio entitlements and
+#   a plain UIWindowScene (role UIWindowSceneSessionRoleCarPlay); the YouTube player and a touch
+#   UI are drawn straight on the car screen. Needs iOS 26.4 or later (Simulator runtime too).
+# - YoutubeCarplayNav: the older CarTube-style map window (carplay-maps entitlement, CPWindow +
+#   CPMapTemplate). Used by scripts/build-trollstore.sh.
 name: YoutubeCarplay
 options:
   bundleIdPrefix: duckky.lab
@@ -9,12 +16,21 @@ settings:
     SWIFT_VERSION: "5.10"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    # Your Team ID (Xcode > Settings > Accounts, or developer.apple.com > Membership).
+    # Fill it in so you don't have to re-pick the team after every `xcodegen` run.
+    DEVELOPMENT_TEAM: ""
+    TARGETED_DEVICE_FAMILY: "1"
+    # Single 1024px icon; Xcode generates every size, including the CarPlay home-screen icon.
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 targets:
   YoutubeCarplay:
     type: application
     platform: iOS
     sources:
       - path: YoutubeCarplay
+        excludes:
+          - "Resources/Info*.plist"
     info:
       path: YoutubeCarplay/Resources/Info.plist
       properties:
@@ -24,7 +40,7 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        # audio: keep playing while the video is AirPlayed to the car display and the phone locks.
+        # audio: keep playing while the video is on the car screen and the phone locks.
         # location: keep the parked/driving check running while the phone is locked.
         UIBackgroundModes:
           - audio
@@ -41,24 +57,56 @@ targets:
             UIWindowSceneSessionRoleApplication:
               - UISceneConfigurationName: Phone
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).PhoneSceneDelegate
+            # iOS only creates this scene for an app signed with the CarPlay video entitlement.
+            UIWindowSceneSessionRoleCarPlay:
+              - UISceneConfigurationName: CarScreen
+                UISceneClassName: UIWindowScene
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarScreenSceneDelegate
+    settings:
+      base:
+        # Bundle ID must be unique. If Xcode says it "is not available", change it.
+        PRODUCT_BUNDLE_IDENTIFIER: duckky.lab.youtubecarplay
+        # Simulator builds only: a device build can't be signed with CarPlay entitlements unless
+        # Apple grants them to your team (sideload instead; see README).
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": YoutubeCarplay/Resources/CarPlayVideoWindow.entitlements
+
+  YoutubeCarplayNav:
+    type: application
+    platform: iOS
+    sources:
+      - path: YoutubeCarplay
+        excludes:
+          - "Resources/Info*.plist"
+    info:
+      path: YoutubeCarplay/Resources/Info-Nav.plist
+      properties:
+        CFBundleDisplayName: YT CarPlay Nav
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes:
+          - audio
+          - location
+        CFBundleURLTypes:
+          - CFBundleURLName: duckky.lab.youtubecarplay.nav
+            CFBundleURLSchemes:
+              - youtubecarplay
+        NSLocationWhenInUseUsageDescription: >-
+          Dùng tốc độ xe để tự động dừng video khi xe đang chạy.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Phone
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).PhoneSceneDelegate
             CPTemplateApplicationSceneSessionRoleApplication:
               - UISceneConfigurationName: CarPlay
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
     settings:
       base:
-        # Bundle ID must be unique across the App Store. If Xcode says it "is not available",
-        # change it to anything unique, e.g. duckky.lab.youtubecarplay2.
-        PRODUCT_BUNDLE_IDENTIFIER: duckky.lab.youtubecarplay
-        CODE_SIGN_STYLE: Automatic
-        # Your Team ID (Xcode > Settings > Accounts, or developer.apple.com > Membership).
-        # Fill it in so you don't have to re-pick the team after every `xcodegen` run.
-        DEVELOPMENT_TEAM: ""
-        # CarPlay entitlement, Simulator builds only (a normal device build can't be signed with
-        # either one unless Apple grants it to your team):
-        # - CarPlayWindow.entitlements (default): carplay-maps -> full-screen video in a CPWindow
-        #   on the car display, like CarTube. For the car, sideload with scripts/build-trollstore.sh.
-        # - YoutubeCarplay.entitlements: carplay-video -> official templates + AirPlay video.
+        PRODUCT_BUNDLE_IDENTIFIER: duckky.lab.youtubecarplay.nav
+        # carplay-maps -> CPWindow (CarTube-style). For the official template mode with AirPlay
+        # video, use YoutubeCarplay.entitlements (carplay-video) instead.
         "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": YoutubeCarplay/Resources/CarPlayWindow.entitlements
-        TARGETED_DEVICE_FAMILY: "1"
-        # Single 1024px icon; Xcode generates every size, including the CarPlay home-screen icon.
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- APTV-style "car screen" mode (iOS 26.4+): an app with the CarPlay video entitlement can
+	     declare a plain UIWindowScene with the role UIWindowSceneSessionRoleCarPlay, and anything
+	     UIKit draws in it (a WKWebView included) shows on the head unit and takes its touches.
+	     Both keys are needed: with carplay-video alone the app never appears on the car screen.
+	     Apple grants these per developer account on request, so they are used for Simulator
+	     builds (and sideloaded builds). -->
+	<key>com.apple.developer.carplay-audio</key>
+	<true/>
+	<key>com.apple.developer.carplay-video</key>
+	<true/>
+</dict>
+</plist>
