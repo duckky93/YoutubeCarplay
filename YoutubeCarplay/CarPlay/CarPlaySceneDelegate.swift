@@ -16,6 +16,7 @@ import UIKit
 final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     private var interfaceController: CPInterfaceController?
     private var carWindow: CPWindow?
+    private var mapTemplate: CPMapTemplate?
     private var cancellables = Set<AnyCancellable>()
 
     private lazy var homeTemplate = makeListTemplate(title: "Trang chủ", systemImage: "house.fill")
@@ -46,8 +47,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         PlayerController.shared.setCarContainer(videoController.view)
         log("web view moved to car window")
 
-        interfaceController.setRootTemplate(makeMapTemplate(), animated: false) { [weak self] ok, error in
+        let map = makeMapTemplate()
+        mapTemplate = map
+        interfaceController.setRootTemplate(map, animated: false) { [weak self] ok, error in
             self?.log("setRootTemplate(CPMapTemplate) ok=\(ok) error=\(String(describing: error))")
+            // Nothing playing yet: open the "Trang chủ" list straight away instead of a black screen.
+            if ok, PlayerController.shared.currentVideo == nil { self?.showLibrary(openHome: true) }
         }
         commonSetup()
         bindWindowControls()
@@ -60,6 +65,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         log("didDisconnect (window mode)")
         PlayerController.shared.setCarContainer(nil)
         window.rootViewController = nil
+        mapTemplate = nil
         teardown()
     }
 
@@ -110,9 +116,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     private func makeMapTemplate() -> CPMapTemplate {
         let map = CPMapTemplate()
-        // Buttons fade out after a few seconds so the video is truly full screen; touching the
-        // screen (or the car's knob) brings them back.
-        map.automaticallyHidesNavigationBar = true
+        // While a video plays, the buttons fade out after a few seconds so the video is truly full
+        // screen; touching the screen (or the car's knob) brings them back. While idle they stay.
+        map.automaticallyHidesNavigationBar = false
         map.hidesButtonsWithNavigationBar = true
         map.leadingNavigationBarButtons = [CPBarButton(title: "☰ Danh sách") { [weak self] _ in self?.showLibrary() }]
         map.trailingNavigationBarButtons = [favoriteBarButton]
@@ -139,6 +145,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             .receive(on: RunLoop.main)
             .sink { [weak self] playing in
                 self?.playPauseButton.image = UIImage(systemName: playing ? "pause.fill" : "play.fill")
+                self?.mapTemplate?.automaticallyHidesNavigationBar = playing
             }
             .store(in: &cancellables)
 
@@ -153,7 +160,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     /// Navigation apps can't use a tab bar, so the library is a grid menu that opens the lists.
-    private func showLibrary() {
+    private func showLibrary(openHome: Bool = false) {
         guard let interfaceController else { return }
         let entries: [(String, String, CPListTemplate)] = [
             ("Trang chủ", "house.fill", homeTemplate),
@@ -166,7 +173,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             }
         }
         interfaceController.pushTemplate(CPGridTemplate(title: "Danh sách", gridButtons: buttons),
-                                         animated: true, completion: nil)
+                                         animated: !openHome) { [weak self] _, _ in
+            if openHome, let home = self?.homeTemplate {
+                interfaceController.pushTemplate(home, animated: false, completion: nil)
+            }
+        }
     }
 
     // MARK: Lists (both modes)

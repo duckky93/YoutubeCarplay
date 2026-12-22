@@ -12,7 +12,7 @@ final class CarVideoViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .black
 
-        idleLabel.text = "Chọn ‹ Danh sách › để chọn video"
+        idleLabel.text = "Bấm ☰ Danh sách để chọn video"
         idleLabel.textColor = .lightGray
         idleLabel.font = .preferredFont(forTextStyle: .title3)
         idleLabel.textAlignment = .center
