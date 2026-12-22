@@ -28,6 +28,10 @@ final class CarScreenSceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
         log("window visible")
+        // Once laid out: which edges CarPlay's own bars cover.
+        DispatchQueue.main.async { [weak self] in
+            self?.log("window=\(window.bounds.size) safeAreaInsets=\(window.safeAreaInsets)")
+        }
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) { log("active") }

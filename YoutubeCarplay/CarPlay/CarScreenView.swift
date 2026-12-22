@@ -16,7 +16,9 @@ struct CarScreenView: View {
     // compiler gave up with "Failed to produce diagnostic for expression".
     var body: some View {
         ZStack {
-            Color.black
+            // Only the black background runs edge to edge: the video and buttons stay inside the
+            // safe area so CarPlay's own bars don't cover them.
+            Color.black.ignoresSafeArea()
             // Always in the hierarchy so the player is not re-created; PlayerController moves the
             // shared WKWebView in here once a video is picked.
             CarPlayerContainer()
@@ -24,7 +26,6 @@ struct CarScreenView: View {
             libraryLayer
             drivingLayer
         }
-        .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
         .animation(.easeInOut(duration: 0.2), value: showControls)
         .animation(.easeInOut(duration: 0.2), value: libraryVisible)
