@@ -7,12 +7,30 @@ final class CarVideoViewController: UIViewController {
     private let idleLabel = UILabel()
     private let drivingOverlay = UIView()
     private var cancellables = Set<AnyCancellable>()
+    private let testBar = UIView()
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        print("[CarPlay] car video view appeared, size \(view.bounds.size)")
+        guard PlayerController.keepVideoOnPhone else { return }
+        testBar.frame.origin = CGPoint(x: 0, y: view.bounds.height - 20)
+        UIView.animate(withDuration: 1.5, delay: 0, options: [.repeat, .autoreverse, .curveLinear]) {
+            self.testBar.frame.origin.x = self.view.bounds.width - 60
+        }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        print("[CarPlay] car video view disappeared")
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
 
-        idleLabel.text = "Bấm ☰ Danh sách để chọn video"
+        idleLabel.text = PlayerController.keepVideoOnPhone
+            ? "Chế độ thử: video đang ở trên iPhone.\nNếu thanh màu bên dưới chạy và app không bị đóng, lỗi là do WebView."
+            : "Bấm ☰ Danh sách để chọn video"
         idleLabel.textColor = .lightGray
         idleLabel.font = .preferredFont(forTextStyle: .title3)
         idleLabel.textAlignment = .center
@@ -63,8 +81,15 @@ final class CarVideoViewController: UIViewController {
             }
             .store(in: &cancellables)
 
+        // Debug: a moving bar proves the CarPlay window keeps rendering plain UIKit content.
+        if PlayerController.keepVideoOnPhone {
+            testBar.backgroundColor = .systemRed
+            testBar.frame = CGRect(x: 0, y: 0, width: 60, height: 8)
+            view.addSubview(testBar)
+        }
+
         PlayerController.shared.$currentVideo
-            .map { $0 == nil }
+            .map { $0 == nil || PlayerController.keepVideoOnPhone }
             .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] idle in self?.idleLabel.isHidden = !idle }

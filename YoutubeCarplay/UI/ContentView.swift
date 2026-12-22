@@ -13,6 +13,7 @@ struct ContentView: View {
 
     @State private var tab: Tab = .home
     @FocusState private var searchFocused: Bool
+    @AppStorage(PlayerController.keepVideoOnPhoneKey) private var keepVideoOnPhone = false
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     /// Full screen = phone turned to landscape while a video is loaded. The ⤢ button rotates the
@@ -130,6 +131,12 @@ struct ContentView: View {
 
     private var searchBar: some View {
         HStack(spacing: 8) {
+            Menu {
+                Toggle("Thử: giữ video trên iPhone (không đưa lên CarPlay)", isOn: $keepVideoOnPhone)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .onChange(of: keepVideoOnPhone) { _, _ in PlayerController.shared.remountWebView() }
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("Tìm kiếm trên YouTube", text: $search.query)
                 .focused($searchFocused)

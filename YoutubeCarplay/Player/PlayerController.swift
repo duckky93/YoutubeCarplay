@@ -84,12 +84,21 @@ final class PlayerController: NSObject, ObservableObject {
         mountWebView()
     }
 
+    /// Debug switch (phone UI ▸ ⋯ menu): keep the WKWebView on the phone even when the CarPlay
+    /// window is connected, to check whether web content is what makes CarPlay drop the app.
+    static let keepVideoOnPhoneKey = "debug.keepVideoOnPhone"
+    static var keepVideoOnPhone: Bool { UserDefaults.standard.bool(forKey: keepVideoOnPhoneKey) }
+
+    /// Re-applies where the web view should live (after toggling the debug switch).
+    func remountWebView() { mountWebView() }
+
     /// There is only one WKWebView (one YouTube player), so it is moved, not duplicated:
     /// playback continues while it changes screens.
     private func mountWebView() {
-        let onCar = carContainer != nil
+        let car = Self.keepVideoOnPhone ? nil : carContainer
+        let onCar = car != nil
         if isOnCarScreen != onCar { isOnCarScreen = onCar }
-        guard let target = carContainer ?? phoneContainer, webView.superview !== target else { return }
+        guard let target = car ?? phoneContainer, webView.superview !== target else { return }
         print("[CarPlay] mount web view on \(onCar ? "car" : "phone"), size \(target.bounds.size)")
         webView.removeFromSuperview()
         webView.frame = target.bounds
@@ -297,6 +306,14 @@ final class PlayerController: NSObject, ObservableObject {
 // MARK: - WKNavigationDelegate
 
 extension PlayerController: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        print("[Player] player page loaded")
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        print("[Player] player page failed: \(error)")
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         print("[Player] web content process terminated, reloading")
         isReady = false
