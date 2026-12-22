@@ -14,6 +14,7 @@ struct ContentView: View {
     @State private var tab: Tab = .home
     @FocusState private var searchFocused: Bool
     @AppStorage(PlayerController.keepVideoOnPhoneKey) private var keepVideoOnPhone = false
+    @AppStorage(DrivingMonitor.ignoreDrivingKey) private var ignoreDriving = false
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     /// Full screen = phone turned to landscape while a video is loaded. The ⤢ button rotates the
@@ -133,10 +134,14 @@ struct ContentView: View {
         HStack(spacing: 8) {
             Menu {
                 Toggle("Thử: giữ video trên iPhone (không đưa lên CarPlay)", isOn: $keepVideoOnPhone)
+                #if targetEnvironment(simulator)
+                Toggle("Simulator: bỏ qua \"xe đang di chuyển\"", isOn: $ignoreDriving)
+                #endif
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
             .onChange(of: keepVideoOnPhone) { _, _ in PlayerController.shared.remountWebView() }
+            .onChange(of: ignoreDriving) { _, _ in DrivingMonitor.shared.refresh() }
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("Tìm kiếm trên YouTube", text: $search.query)
                 .focused($searchFocused)
