@@ -85,10 +85,12 @@ private struct CarPlayerContainer: UIViewRepresentable {
 
 // MARK: - Player controls
 
+// Note: these subviews are created from other views through their memberwise initializers, so
+// they must not have `private` stored properties (that would make the initializer private).
 private struct CarControls: View {
     let onLibrary: @MainActor () -> Void
-    @ObservedObject private var player = PlayerController.shared
-    @ObservedObject private var store = VideoStore.shared
+    @ObservedObject var player = PlayerController.shared
+    @ObservedObject var store = VideoStore.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -183,11 +185,11 @@ private struct CarLibraryView: View {
         var id: String { rawValue }
     }
 
-    @State private var tab: Tab = .home
-    @ObservedObject private var home = HomeFeed.shared
-    @ObservedObject private var search = SearchModel.shared
-    @ObservedObject private var store = VideoStore.shared
-    @ObservedObject private var player = PlayerController.shared
+    @State var tab: Tab = .home
+    @ObservedObject var home = HomeFeed.shared
+    @ObservedObject var search = SearchModel.shared
+    @ObservedObject var store = VideoStore.shared
+    @ObservedObject var player = PlayerController.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -238,13 +240,13 @@ private struct CarLibraryView: View {
             CarVideoList(videos: home.items,
                          emptyText: home.isLoading ? nil : (home.errorMessage ?? "Không có video"),
                          onPlay: onPlay,
-                         onAppear: { home.loadMoreIfNeeded(after: $0) })
+                         onRowAppear: { home.loadMoreIfNeeded(after: $0) })
         case .search:
             CarVideoList(videos: search.results,
                          emptyText: search.isLoading ? nil
                             : (search.errorMessage ?? "Tìm kiếm trên iPhone, kết quả sẽ hiện ở đây."),
                          onPlay: onPlay,
-                         onAppear: { search.loadMoreIfNeeded(after: $0) })
+                         onRowAppear: { search.loadMoreIfNeeded(after: $0) })
         case .favorites:
             CarVideoList(videos: store.favorites, emptyText: "Chưa có video yêu thích", onPlay: onPlay)
         case .history:
@@ -258,8 +260,8 @@ private struct CarVideoList: View {
     /// nil while loading (shows a spinner).
     let emptyText: String?
     let onPlay: @MainActor (Video, [Video]) -> Void
-    var onAppear: (@MainActor (Video) -> Void)? = nil
-    @ObservedObject private var player = PlayerController.shared
+    var onRowAppear: (@MainActor (Video) -> Void)? = nil
+    @ObservedObject var player = PlayerController.shared
 
     var body: some View {
         ScrollView {
@@ -267,7 +269,7 @@ private struct CarVideoList: View {
                 ForEach(videos) { video in
                     Button { onPlay(video, videos) } label: { row(video) }
                         .buttonStyle(.plain)
-                        .onAppear { onAppear?(video) }
+                        .onAppear { onRowAppear?(video) }
                 }
             }
             .padding(.horizontal, 10)
