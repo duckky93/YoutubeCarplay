@@ -90,6 +90,7 @@ final class PlayerController: NSObject, ObservableObject {
         let onCar = carContainer != nil
         if isOnCarScreen != onCar { isOnCarScreen = onCar }
         guard let target = carContainer ?? phoneContainer, webView.superview !== target else { return }
+        print("[CarPlay] mount web view on \(onCar ? "car" : "phone"), size \(target.bounds.size)")
         webView.removeFromSuperview()
         webView.frame = target.bounds
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -297,6 +298,7 @@ final class PlayerController: NSObject, ObservableObject {
 
 extension PlayerController: WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        print("[Player] web content process terminated, reloading")
         isReady = false
         reloadAfterCrash = true
         webView.loadHTMLString(PlayerHTML.page, baseURL: URL(string: PlayerHTML.origin))

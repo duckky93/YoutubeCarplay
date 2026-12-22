@@ -35,22 +35,29 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
                                   didConnect interfaceController: CPInterfaceController,
                                   to window: CPWindow) {
+        log("didConnect (window mode) window=\(window.bounds.size) scale=\(window.screen.scale)")
         self.interfaceController = interfaceController
         self.carWindow = window
 
         let videoController = CarVideoViewController()
         window.rootViewController = videoController
         videoController.loadViewIfNeeded()
+        log("rootViewController set")
         PlayerController.shared.setCarContainer(videoController.view)
+        log("web view moved to car window")
 
-        interfaceController.setRootTemplate(makeMapTemplate(), animated: false, completion: nil)
+        interfaceController.setRootTemplate(makeMapTemplate(), animated: false) { [weak self] ok, error in
+            self?.log("setRootTemplate(CPMapTemplate) ok=\(ok) error=\(String(describing: error))")
+        }
         commonSetup()
         bindWindowControls()
+        log("window mode ready")
     }
 
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
                                   didDisconnect interfaceController: CPInterfaceController,
                                   from window: CPWindow) {
+        log("didDisconnect (window mode)")
         PlayerController.shared.setCarContainer(nil)
         window.rootViewController = nil
         teardown()
@@ -60,13 +67,17 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
                                   didConnect interfaceController: CPInterfaceController) {
+        log("didConnect (template callback)")
         // A navigation app gets the `to window:` callback instead; wait one run-loop turn so we
         // never build the template UI on top of the window UI.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.carWindow == nil else { return }
+            self.log("template mode")
             self.interfaceController = interfaceController
             let tabs = CPTabBarTemplate(templates: [self.homeTemplate, self.favoritesTemplate, self.historyTemplate])
-            interfaceController.setRootTemplate(tabs, animated: false, completion: nil)
+            interfaceController.setRootTemplate(tabs, animated: false) { [weak self] ok, error in
+                self?.log("setRootTemplate(CPTabBarTemplate) ok=\(ok) error=\(String(describing: error))")
+            }
             self.configureNowPlaying()
             self.commonSetup()
         }
@@ -74,7 +85,13 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     func templateApplicationScene(_ templateApplicationScene: CPTemplateApplicationScene,
                                   didDisconnectInterfaceController interfaceController: CPInterfaceController) {
+        log("didDisconnect (template callback)")
         if !isWindowMode { teardown() }
+    }
+
+    /// Filter the Xcode console with "[CarPlay]" to follow the connection steps.
+    private func log(_ message: String) {
+        print("[CarPlay] \(message)")
     }
 
     private func commonSetup() {
