@@ -13,10 +13,38 @@ struct ContentView: View {
 
     @State private var tab: Tab = .home
     @FocusState private var searchFocused: Bool
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    /// Full screen = phone turned to landscape while a video is loaded. The ⤢ button rotates the
+    /// screen for you (works even with rotation lock on), the ⤡ button rotates back.
+    private var isFullscreen: Bool {
+        verticalSizeClass == .compact && player.currentVideo != nil
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             playerSection
+            if !isFullscreen {
+                browser
+            }
+        }
+        .background(isFullscreen ? Color.black : Color.clear)
+        .ignoresSafeArea(isFullscreen ? .all : [])
+        .statusBarHidden(isFullscreen)
+        .persistentSystemOverlays(isFullscreen ? .hidden : .automatic)
+        .onAppear { home.load() }
+        .alert("Thông báo", isPresented: Binding(
+            get: { player.lastError != nil },
+            set: { if !$0 { player.lastError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(player.lastError ?? "")
+        }
+    }
+
+    private var browser: some View {
+        VStack(spacing: 0) {
             VStack(spacing: 8) {
                 searchBar
                 if !(searchFocused && !search.suggestions.isEmpty) {
@@ -31,34 +59,37 @@ struct ContentView: View {
 
             content
         }
-        .onAppear { home.load() }
-        .alert("Thông báo", isPresented: Binding(
-            get: { player.lastError != nil },
-            set: { if !$0 { player.lastError = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(player.lastError ?? "")
-        }
     }
 
     // MARK: Player
 
     /// A single PlayerWebView stays in the hierarchy at all times (moving the WKWebView between
-    /// views would interrupt playback); it is collapsed until something is playing.
+    /// views would interrupt playback). It is collapsed until something is playing, 16:9 under the
+    /// status bar in portrait, and fills the screen (letterboxed) in full screen.
     private var playerSection: some View {
         let hasVideo = player.currentVideo != nil
+        let maxHeight: CGFloat? = isFullscreen ? .infinity : (hasVideo ? nil : 0)
         return VStack(spacing: 0) {
-            ZStack {
+            ZStack(alignment: .topTrailing) {
                 PlayerWebView(webView: player.webView)
                 if driving.isMoving { DrivingOverlay() }
+                if isFullscreen {
+                    Button { Orientation.request(.portrait) } label: {
+                        Image(systemName: "arrow.down.right.and.arrow.up.left")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .padding(10)
+                            .background(.black.opacity(0.45), in: Circle())
+                    }
+                    .padding(16)
+                }
             }
             .aspectRatio(16 / 9, contentMode: .fit)
-            .frame(maxHeight: hasVideo ? .infinity : 0)
+            .frame(maxWidth: .infinity, maxHeight: maxHeight)
             .clipped()
             .background(Color.black)
 
-            if hasVideo {
+            if hasVideo && !isFullscreen {
                 controls
                 Divider()
             }
@@ -86,6 +117,9 @@ struct ContentView: View {
                 Image(systemName: "car.fill").foregroundStyle(.green)
             }
             AirPlayButton().frame(width: 32, height: 32)
+            Button { Orientation.request(.landscapeRight) } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+            }
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
@@ -276,6 +310,20 @@ private struct VideoRow: View {
 }
 
 // MARK: - UIKit bridges
+
+/// Rotates the app's window programmatically (iOS 16+), also when the user has rotation lock on.
+@MainActor
+enum Orientation {
+    static func request(_ mask: UIInterfaceOrientationMask) {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.session.role == .windowApplication }) else { return }
+        scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
+            print("[Orientation] \(error.localizedDescription)")
+        }
+    }
+}
 
 /// Hosts the single shared WKWebView owned by PlayerController.
 struct PlayerWebView: UIViewRepresentable {

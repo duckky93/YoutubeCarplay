@@ -39,6 +39,8 @@ final class PlayerController: NSObject, ObservableObject {
         config.allowsAirPlayForMediaPlayback = true
         config.allowsPictureInPictureMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
+        // Lets the full-screen button inside the YouTube player open the native full-screen video view.
+        config.preferences.isElementFullscreenEnabled = true
 
         let controller = config.userContentController
         controller.addUserScript(WKUserScript(source: PlayerHTML.airPlayBridgeScript,
