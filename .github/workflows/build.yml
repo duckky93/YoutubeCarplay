@@ -1,0 +1,32 @@
+# Compiles the app for the iOS Simulator on a macOS runner (no signing, nothing is published).
+name: Build
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen
+      - name: Build for the iOS Simulator
+        run: |
+          set -o pipefail
+          echo "::notice title=Xcode::$(xcodebuild -version | tr '\n' ' ')"
+          xcodebuild -project YoutubeCarplay.xcodeproj -alltargets -configuration Debug \
+            -sdk iphonesimulator ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log
+      # One annotation with every compiler message, so errors are readable from the pull request.
+      - name: Report compiler errors
+        if: failure()
+        run: |
+          msg=$( (grep -E "(error|note):" build.log || tail -n 40 build.log) | awk '!seen[$0]++' | head -n 60)
+          msg=${msg//'%'/%25}
+          msg=${msg//$'\r'/%0D}
+          msg=${msg//$'\n'/%0A}
+          echo "::error title=xcodebuild::$msg"

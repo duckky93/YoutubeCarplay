@@ -12,48 +12,68 @@ struct CarScreenView: View {
 
     private var libraryVisible: Bool { showLibrary || player.currentVideo == nil }
 
+    // The layers are separate properties on purpose: with everything inline in `body` the Swift
+    // compiler gave up with "Failed to produce diagnostic for expression".
     var body: some View {
         ZStack {
             Color.black
             // Always in the hierarchy so the player is not re-created; PlayerController moves the
             // shared WKWebView in here once a video is picked.
             CarPlayerContainer()
-
-            if !libraryVisible {
-                // Our own controls instead of YouTube's (too small for a car screen).
-                Color.black.opacity(0.001)
-                    .contentShape(Rectangle())
-                    .onTapGesture { setControls(!showControls) }
-                if showControls {
-                    CarControls(onLibrary: { showLibrary = true })
-                        .transition(.opacity)
-                }
-            }
-
-            if libraryVisible {
-                CarLibraryView(
-                    onPlay: { video, list in
-                        player.play(video, queue: list)
-                        showLibrary = false
-                        setControls(true)
-                    },
-                    onClose: player.currentVideo == nil ? nil : closeLibrary
-                )
-                .transition(.move(edge: .bottom))
-            }
-
-            if driving.isMoving { CarDrivingOverlay() }
+            playerLayer
+            libraryLayer
+            drivingLayer
         }
         .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
         .animation(.easeInOut(duration: 0.2), value: showControls)
         .animation(.easeInOut(duration: 0.2), value: libraryVisible)
-        .onChange(of: player.state) { _, _ in if showControls { scheduleHide() } }
+        .onChange(of: player.state) { _, _ in playbackStateChanged() }
+    }
+
+    /// Our own controls instead of YouTube's (too small for a car screen).
+    @ViewBuilder private var playerLayer: some View {
+        if !libraryVisible {
+            Color.black.opacity(0.001)
+                .contentShape(Rectangle())
+                .onTapGesture { setControls(!showControls) }
+            if showControls {
+                CarControls(onLibrary: { showLibrary = true })
+                    .transition(.opacity)
+            }
+        }
+    }
+
+    @ViewBuilder private var libraryLayer: some View {
+        if libraryVisible {
+            CarLibraryView(onPlay: { video, list in play(video, from: list) }, onClose: closeAction)
+                .transition(.move(edge: .bottom))
+        }
+    }
+
+    @ViewBuilder private var drivingLayer: some View {
+        if driving.isMoving { CarDrivingOverlay() }
+    }
+
+    /// The library can only be closed when there is a video to go back to.
+    private var closeAction: (@MainActor () -> Void)? {
+        guard player.currentVideo != nil else { return nil }
+        return { closeLibrary() }
+    }
+
+    private func play(_ video: Video, from list: [Video]) {
+        player.play(video, queue: list)
+        showLibrary = false
+        setControls(true)
     }
 
     private func closeLibrary() {
         showLibrary = false
         setControls(true)
+    }
+
+    private func playbackStateChanged() {
+        if showControls { scheduleHide() }
     }
 
     private func setControls(_ visible: Bool) {
